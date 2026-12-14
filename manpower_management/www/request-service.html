@@ -1,0 +1,202 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm">
+	{% include "templates/includes/mm_nav.html" %}
+
+	<div class="mm-head">
+		<div>
+			<h1>{{ _("Request Service") }}</h1>
+			<p>{{ _("Tell us what you need. We assign free workers and you can follow the status here.") }}</p>
+		</div>
+	</div>
+
+	<div id="toast" class="ab-toast" role="status"></div>
+
+	{% if not is_staff and not customer %}
+		<div class="mm-empty">{{ _("Your login is not linked to a customer. Please contact us.") }}</div>
+	{% else %}
+
+	<div class="rs-layout mm-section">
+		<!-- form -->
+		<form id="request-form" class="ab-card rs-form">
+			<div class="rs-step">
+				<div class="rs-step-title"><span>1</span>{{ _("Who and what") }}</div>
+				{% if is_staff %}
+				<label class="rs-label">{{ _("Customer") }}
+					<select name="customer" required>
+						<option value="">{{ _("Choose customer") }}</option>
+						{% for c in customers %}<option>{{ c }}</option>{% endfor %}
+					</select>
+				</label>
+				{% else %}
+				<div class="rs-customer">{{ _("Booking for") }} <b>{{ customer }}</b></div>
+				{% endif %}
+
+				<div class="rs-row">
+					<div class="rs-label">{{ _("Worker type") }}
+						<div class="rs-toggle">
+							{% for d in designations %}
+							<label><input type="radio" name="designation" value="{{ d }}" {{ 'checked' if loop.first }}><span>{{ _(d) }}</span></label>
+							{% endfor %}
+						</div>
+					</div>
+					<div class="rs-label">{{ _("How many") }}
+						<div class="rs-stepper">
+							<button type="button" data-step="-1" aria-label="{{ _('Less') }}">−</button>
+							<input type="number" name="no_of_workers" min="1" max="50" value="1" required>
+							<button type="button" data-step="1" aria-label="{{ _('More') }}">+</button>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="rs-step">
+				<div class="rs-step-title"><span>2</span>{{ _("When") }}</div>
+				<div class="rs-types">
+					<label class="rs-type">
+						<input type="radio" name="schedule_type" value="Full Day" checked>
+						<b>{{ _("Full Day") }}</b><small>{{ _("One day, 09:00 - 18:00") }}</small>
+					</label>
+					<label class="rs-type">
+						<input type="radio" name="schedule_type" value="Time Slot">
+						<b>{{ _("Time Slot") }}</b><small>{{ _("One day, your hours") }}</small>
+					</label>
+					<label class="rs-type">
+						<input type="radio" name="schedule_type" value="Daily Routine">
+						<b>{{ _("Daily Routine") }}</b><small>{{ _("Every day, same hours") }}</small>
+					</label>
+				</div>
+
+				<div class="rs-row">
+					<label class="rs-label"><span id="start-label">{{ _("Date") }}</span>
+						<input type="date" name="start_date" min="{{ today }}" required></label>
+					<label class="rs-label routine-only">{{ _("Until") }}
+						<input type="date" name="end_date" min="{{ today }}"></label>
+				</div>
+				<div class="rs-row time-only">
+					<label class="rs-label">{{ _("From") }}<input type="time" name="from_time" step="900"></label>
+					<label class="rs-label">{{ _("To") }}<input type="time" name="to_time" step="900"></label>
+				</div>
+			</div>
+
+			<div class="rs-step">
+				<div class="rs-step-title"><span>3</span>{{ _("Anything else?") }}</div>
+				<textarea name="remarks" rows="2" placeholder="{{ _('e.g. 3 floors, bring cleaning supplies') }}"></textarea>
+			</div>
+		</form>
+
+		<!-- live summary -->
+		<aside class="ab-card rs-summary">
+			<div class="mm-meta">{{ _("Your request") }}</div>
+			<div class="rs-sum-main" id="sum-main">—</div>
+			<div class="rs-sum-line" id="sum-when">{{ _("Pick a date") }}</div>
+			<div class="rs-sum-line" id="sum-hours"></div>
+			<div class="rs-sum-total" id="sum-total"></div>
+			<div class="rs-sum-error" id="sum-error"></div>
+			<button type="submit" form="request-form" class="mm-btn rs-submit">{{ _("Send Request") }}</button>
+			<div class="mm-hint">{{ _("You can follow the status below once it is sent.") }}</div>
+		</aside>
+	</div>
+
+	<!-- my requests -->
+	<section class="mm-section">
+		<h2>{{ _("Your requests") if not is_staff else _("Recent requests") }} <span class="ab-count">{{ requests|length }}</span></h2>
+		{% for r in requests %}
+		<div class="ab-card rs-req">
+			<div class="ab-card-head">
+				<div>
+					<div class="mm-title">{{ r.no_of_workers }} × {{ _(r.designation) }}{% if is_staff %} <span class="mm-meta">· {{ r.customer }}</span>{% endif %}</div>
+					<div class="mm-meta">{{ r.when }} · {{ r.hours }} · {{ _(r.schedule_type) }} · {{ r.name }}</div>
+				</div>
+				<span class="mm-badge {{ r.badge }}">{{ _(r.status) }}</span>
+			</div>
+			<div class="ab-progress"><div style="width: {{ r.percent }}%"></div></div>
+			<div class="mm-meta ab-progress-label">
+				{% if r.workers %}{{ _("Workers") }}: <b>{{ r.workers | join(", ") }}</b>{% else %}{{ _("Waiting for workers to be assigned") }}{% endif %}
+			</div>
+		</div>
+		{% else %}
+			<div class="mm-empty">{{ _("No requests yet. Your first request will show here.") }}</div>
+		{% endfor %}
+	</section>
+	{% endif %}
+</div>
+
+<script>
+frappe.ready(() => {
+	const form = document.getElementById("request-form");
+	if (!form) return;
+	const $ = (id) => document.getElementById(id);
+	const toast = $("toast");
+	const show = (text, ok = true) => {
+		toast.textContent = text;
+		toast.className = "ab-toast show " + (ok ? "ok" : "err");
+	};
+	const fmt = (d) => (d ? new Date(d + "T00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "");
+
+	// how many workers: - / + buttons
+	form.querySelectorAll("[data-step]").forEach((b) =>
+		b.addEventListener("click", () => {
+			const n = Math.max(1, (parseInt(form.no_of_workers.value, 10) || 1) + parseInt(b.dataset.step, 10));
+			form.no_of_workers.value = n;
+			update();
+		})
+	);
+
+	function check() {
+		const t = form.schedule_type.value, s = form.start_date.value, e = form.end_date.value;
+		if (t === "Daily Routine" && s && e && e < s) return "{{ _('The end date is before the start date.') }}";
+		if (t !== "Full Day" && form.from_time.value && form.to_time.value && form.from_time.value >= form.to_time.value)
+			return "{{ _('From time must be before To time.') }}";
+		return "";
+	}
+
+	function update() {
+		const t = form.schedule_type.value;
+		form.querySelectorAll(".routine-only").forEach((el) => (el.style.display = t === "Daily Routine" ? "" : "none"));
+		form.querySelectorAll(".time-only").forEach((el) => (el.style.display = t === "Full Day" ? "none" : ""));
+		form.end_date.required = t === "Daily Routine";
+		form.from_time.required = form.to_time.required = t !== "Full Day";
+		$("start-label").textContent = t === "Daily Routine" ? "{{ _('From date') }}" : "{{ _('Date') }}";
+		if (form.start_date.value) form.end_date.min = form.start_date.value;
+
+		const n = parseInt(form.no_of_workers.value, 10) || 1;
+		const type = form.designation.value;
+		$("sum-main").textContent = `${n} × ${type}`;
+
+		const s = form.start_date.value, e = form.end_date.value;
+		let days = 1;
+		if (t === "Daily Routine" && s && e && e >= s) days = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+		$("sum-when").textContent = !s ? "{{ _('Pick a date') }}" : t === "Daily Routine" ? (e ? `${fmt(s)} → ${fmt(e)} · ${days} {{ _('days') }}` : `${fmt(s)} → …`) : fmt(s);
+		$("sum-hours").textContent = t === "Full Day" ? "09:00 - 18:00" : form.from_time.value && form.to_time.value ? `${form.from_time.value} - ${form.to_time.value}` : "";
+		$("sum-total").textContent = s ? `= ${n * days} {{ _('worker-day(s)') }}` : "";
+
+		const err = check();
+		$("sum-error").textContent = err;
+		form.closest(".rs-layout").querySelector(".rs-submit").disabled = !!err;
+
+		form.querySelectorAll(".rs-type, .rs-toggle label").forEach((l) => l.classList.toggle("selected", l.querySelector("input").checked));
+	}
+	form.addEventListener("input", update);
+	form.addEventListener("change", update);
+	update();
+
+	form.addEventListener("submit", (ev) => {
+		ev.preventDefault();
+		if (check()) return;
+		const data = Object.fromEntries(new FormData(form).entries());
+		frappe.call({
+			method: "manpower_management.portal.submit_service_request",
+			args: data,
+			btn: document.querySelector(".rs-submit"),
+			callback: (r) => {
+				show("{{ _('Request sent:') }} " + r.message);
+				setTimeout(() => window.location.reload(), 1300);
+			},
+			error: () => show("{{ _('Could not send the request. Please check the details.') }}", false),
+		});
+	});
+});
+</script>
+{% endblock %}

@@ -1,0 +1,249 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm wide">
+	{% include "templates/includes/mm_nav.html" %}
+
+	<!-- header -->
+	<div class="mm-head">
+		<div>
+			<h1>{{ _("Allocation Board") }}</h1>
+			<p>{{ today_label }}</p>
+		</div>
+		<div class="mm-actions">
+			<div class="ab-filter" role="group" aria-label="{{ _('Filter by worker type') }}">
+				<button type="button" class="active" data-filter="">{{ _("All") }}</button>
+				{% for d in designations %}<button type="button" data-filter="{{ d }}">{{ _(d) }}</button>{% endfor %}
+			</div>
+			<a class="mm-btn" href="/request-service">{{ _("+ New Request") }}</a>
+		</div>
+	</div>
+
+	<div id="toast" class="ab-toast" role="status"></div>
+
+	<!-- counters (click to jump) -->
+	<div class="mm-stats">
+		<a class="mm-stat ab-stat {{ 'is-alert' if stats.leaves }}" href="#leaves"><b>{{ stats.leaves }}</b><span>{{ _("Leaves to cover") }}</span></a>
+		<a class="mm-stat ab-stat {{ 'is-warn' if stats.open }}" href="#requests"><b>{{ stats.open }}</b><span>{{ _("Requests need workers") }}</span></a>
+		<a class="mm-stat ab-stat" href="#roster"><b>{{ stats.working }}</b><span>{{ _("Working today") }}</span></a>
+		<a class="mm-stat ab-stat is-ok" href="#roster"><b>{{ stats.free }}</b><span>{{ _("Free today") }}</span></a>
+	</div>
+
+	<!-- 1. leaves -->
+	<section class="mm-section" id="leaves">
+		<h2>{{ _("Leaves to cover") }} <span class="ab-count">{{ leaves|length }}</span></h2>
+		{% for l in leaves %}
+		<form class="ab-card ab-leave" data-leave="{{ l.name }}" data-designation="{{ l.designation }}">
+			<div class="ab-card-head">
+				<div>
+					<div class="mm-title">{{ l.employee_name }} <span class="mm-meta">{{ _("on leave") }} · {{ l.when }}</span></div>
+					<div class="mm-meta">{{ l.designation }} · {{ l.slots|length }} {{ _("work slot(s) to cover") }}</div>
+				</div>
+				<span class="mm-badge {{ l.badge }}">{{ _(l.replacement_status) }}</span>
+			</div>
+			<div class="ab-slots">
+				{% for s in l.slots %}
+				<label class="ab-slot">
+					<span>{{ s.label }}</span>
+					<select data-assignment="{{ s.assignment }}">
+						{% for w in s.free %}<option value="{{ w.name }}">{{ w.employee_name }}</option>{% endfor %}
+						<option value="">{{ _("No replacement (remove worker)") }}</option>
+					</select>
+				</label>
+				{% endfor %}
+			</div>
+			<div class="ab-card-foot">
+				<a class="ab-link" href="/desk/leave-application/{{ l.name }}">{{ _("Open leave") }} ↗</a>
+				<button type="submit" class="mm-btn">{{ _("Replace & notify HR") }}</button>
+			</div>
+		</form>
+		{% else %}
+			<div class="ab-done">✓ {{ _("No leave needs a replacement.") }}</div>
+		{% endfor %}
+	</section>
+
+	<!-- 2. requests needing workers -->
+	<section class="mm-section" id="requests">
+		<h2>{{ _("Requests need workers") }} <span class="ab-count">{{ open_requests|length }}</span></h2>
+		{% for r in open_requests %}
+		<form class="ab-card ab-request" data-request="{{ r.name }}" data-designation="{{ r.designation }}" data-max="{{ r.slots_left }}">
+			<div class="ab-card-head">
+				<div class="ab-req-main">
+					<span class="ab-urgency {{ r.urgency_class }}">{{ _(r.urgency) }}</span>
+					<div>
+						<div class="mm-title">{{ r.customer }}</div>
+						<div class="mm-meta">
+							<b>{{ r.no_of_workers }} × {{ r.designation }}</b> · {{ r.schedule_type }} · {{ r.when }} · {{ r.hours }}
+						</div>
+					</div>
+				</div>
+				<span class="mm-badge {{ r.badge }}">{{ _(r.status) }}</span>
+			</div>
+
+			<div class="ab-progress" title="{{ r.filled }} / {{ r.needed }} {{ _('worker-days filled') }}">
+				<div style="width: {{ r.percent }}%"></div>
+			</div>
+			<div class="mm-meta ab-progress-label">{{ r.filled }} / {{ r.needed }} {{ _("worker-days filled") }}
+				· {{ _("pick up to") }} <b>{{ r.slots_left }}</b></div>
+
+			<div class="ab-chips">
+				{% for w in r.free %}
+				<label class="ab-chip">
+					<input type="checkbox" value="{{ w.employee }}">
+					<span class="ab-chip-name">{{ w.employee_name }}</span>
+					{% if r.days > 1 %}<span class="ab-chip-days {{ 'full' if w.free_days == r.days }}">{{ w.free_days }}/{{ r.days }}</span>{% endif %}
+				</label>
+				{% endfor %}
+				{% for w in r.busy %}
+				<span class="ab-chip busy" title="{{ w.busy[0] if w.busy }}">{{ w.employee_name }} <span class="ab-chip-days">{{ _("busy") }}</span></span>
+				{% endfor %}
+			</div>
+
+			<div class="ab-card-foot">
+				<a class="ab-link" href="/desk/service-request/{{ r.name }}">{{ r.name }} ↗</a>
+				<div class="mm-actions">
+					{% if r.free %}
+					<button type="button" class="mm-btn light" data-autopick>{{ _("Auto-pick") }}</button>
+					<button type="submit" class="mm-btn" disabled>{{ _("Assign") }}</button>
+					{% else %}
+					<span class="mm-meta">{{ _("No free {0} for this schedule").format(r.designation) }}</span>
+					{% endif %}
+				</div>
+			</div>
+		</form>
+		{% else %}
+			<div class="ab-done">✓ {{ _("Every request has its workers.") }}</div>
+		{% endfor %}
+	</section>
+
+	<!-- 3. 7-day roster -->
+	<section class="mm-section" id="roster">
+		<div class="ws-monthbar">
+			<h2>{{ _("Roster") }} · {{ week_label }}</h2>
+			<a class="mm-btn light" href="?start={{ prev_start }}#roster">‹ {{ _("Prev week") }}</a>
+			<a class="mm-btn light" href="?start={{ next_start }}#roster">{{ _("Next week") }} ›</a>
+			{% if not is_this_week %}<a class="ab-link" href="/allocation-board#roster">{{ _("Back to this week") }}</a>{% endif %}
+			<span class="mm-meta">{{ _("Click a name to see their full month") }}</span>
+		</div>
+		<div class="ab-roster-wrap">
+			<table class="ab-roster">
+				<thead>
+					<tr>
+						<th>{{ _("Worker") }}</th>
+						{% for d in roster_days %}<th class="{{ 'today' if d.is_today }}">{{ d.label }}<small>{{ d.num }}</small></th>{% endfor %}
+					</tr>
+				</thead>
+				<tbody>
+				{% for e in roster %}
+					<tr data-designation="{{ e.designation }}">
+						<th><a class="ws-name" href="/worker-schedule?employee={{ e.name }}">{{ e.employee_name }}</a><small>{{ e.designation }}</small></th>
+						{% for c in e.cells %}
+						<td class="{{ c.state }} {{ 'today' if roster_days[loop.index0].is_today }}">
+							{% if c.state == "leave" %}<span class="ab-pill leave">{{ _("Leave") }}</span>
+							{% elif c.state == "work" %}
+								{% for j in c.jobs %}<a class="ab-pill work" href="/desk/work-assignment/{{ j.name }}" title="{{ j.customer }} {{ j.time }}">{{ j.customer|truncate(12, True, "…") }}<small>{{ j.time }}</small></a>{% endfor %}
+							{% else %}<span class="ab-free">{{ _("free") }}</span>{% endif %}
+						</td>
+						{% endfor %}
+					</tr>
+				{% endfor %}
+				</tbody>
+			</table>
+		</div>
+		<div class="ab-legend mm-meta">
+			<span><i class="work"></i>{{ _("Working") }}</span><span><i class="leave"></i>{{ _("On leave") }}</span><span><i class="free"></i>{{ _("Free") }}</span>
+		</div>
+	</section>
+</div>
+
+<script>
+frappe.ready(() => {
+	const toast = document.getElementById("toast");
+	const show = (text, ok = true) => {
+		toast.textContent = text;
+		toast.className = "ab-toast show " + (ok ? "ok" : "err");
+	};
+	const reload_soon = () => setTimeout(() => window.location.reload(), 1300);
+
+	// --- filter by worker type
+	document.querySelectorAll(".ab-filter button").forEach((btn) => {
+		btn.addEventListener("click", () => {
+			document.querySelectorAll(".ab-filter button").forEach((b) => b.classList.toggle("active", b === btn));
+			const f = btn.dataset.filter;
+			document.querySelectorAll("[data-designation]").forEach((el) => {
+				el.style.display = !f || el.dataset.designation === f ? "" : "none";
+			});
+		});
+	});
+
+	// --- request cards: pick workers, max = workers still needed
+	document.querySelectorAll(".ab-request").forEach((form) => {
+		const max = parseInt(form.dataset.max, 10) || 0;
+		const boxes = [...form.querySelectorAll(".ab-chip input")];
+		const submit = form.querySelector("button[type=submit]");
+
+		const refresh = () => {
+			const n = boxes.filter((b) => b.checked).length;
+			boxes.forEach((b) => {
+				b.closest(".ab-chip").classList.toggle("selected", b.checked);
+				b.disabled = !b.checked && n >= max; // can't pick more than needed
+				b.closest(".ab-chip").classList.toggle("disabled", b.disabled);
+			});
+			if (submit) {
+				submit.disabled = n === 0;
+				submit.textContent = n ? `{{ _("Assign") }} ${n} {{ _("worker(s)") }}` : "{{ _('Assign') }}";
+			}
+		};
+		boxes.forEach((b) => b.addEventListener("change", refresh));
+
+		const auto = form.querySelector("[data-autopick]");
+		if (auto) {
+			auto.addEventListener("click", () => {
+				boxes.forEach((b, i) => (b.checked = i < max)); // list is sorted: most free days first
+				refresh();
+			});
+		}
+		refresh();
+
+		form.addEventListener("submit", (e) => {
+			e.preventDefault();
+			const employees = boxes.filter((b) => b.checked).map((b) => b.value);
+			frappe.call({
+				method: "manpower_management.allocation.assign_workers",
+				args: { service_request: form.dataset.request, employees },
+				btn: submit,
+				callback: (r) => {
+					const out = r.message;
+					show(`${form.dataset.request}: ${out.created} {{ _("assignment(s) created") }} · ${out.status}` +
+						(out.skipped.length ? ` · ${out.skipped.length} {{ _("skipped") }}` : ""));
+					reload_soon();
+				},
+				error: () => show("{{ _('Could not assign. Please try again.') }}", false),
+			});
+		});
+	});
+
+	// --- leave cards: replace every slot in one click
+	document.querySelectorAll(".ab-leave").forEach((form) => {
+		form.addEventListener("submit", (e) => {
+			e.preventDefault();
+			const replacements = [...form.querySelectorAll("select[data-assignment]")].map((s) => ({
+				assignment: s.dataset.assignment,
+				employee: s.value,
+			}));
+			frappe.call({
+				method: "manpower_management.leave.replace_workers",
+				args: { leave_application: form.dataset.leave, replacements },
+				btn: form.querySelector("button[type=submit]"),
+				callback: (r) => {
+					const out = r.message;
+					show(`{{ _("Replaced") }} ${out.replaced}, {{ _("removed") }} ${out.removed}. {{ _("HR has been notified.") }}`);
+					reload_soon();
+				},
+				error: () => show("{{ _('Could not replace. Please try again.') }}", false),
+			});
+		});
+	});
+});
+</script>
+{% endblock %}

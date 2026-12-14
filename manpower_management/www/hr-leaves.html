@@ -1,0 +1,153 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm">
+	{% include "templates/includes/mm_nav.html" %}
+
+	<div class="mm-head">
+		<div>
+			<h1>{{ _("HR Leaves") }}</h1>
+			<p>{{ _("Check the policy and approve. Workers with assigned work need a replacement first.") }}</p>
+		</div>
+		<div class="ab-filter" role="tablist">
+			<button type="button" class="active" data-tab="action">{{ _("Needs action") }} <span class="ab-count">{{ stats.action }}</span></button>
+			<button type="button" data-tab="waiting">{{ _("Waiting for AM") }} <span class="ab-count">{{ stats.waiting }}</span></button>
+			<button type="button" data-tab="">{{ _("All") }}</button>
+		</div>
+	</div>
+
+	<div id="toast" class="ab-toast" role="status"></div>
+
+	<div class="mm-stats">
+		<a class="mm-stat ab-stat {{ 'is-warn' if stats.action }}" href="#pending" data-tab-link="action"><b>{{ stats.action }}</b><span>{{ _("Needs your action") }}</span></a>
+		<a class="mm-stat ab-stat" href="#pending" data-tab-link="waiting"><b>{{ stats.waiting }}</b><span>{{ _("Waiting for Allocation Manager") }}</span></a>
+		<a class="mm-stat ab-stat {{ 'is-ok' if stats.ready }}" href="#pending" data-tab-link="action"><b>{{ stats.ready }}</b><span>{{ _("Ready to approve") }}</span></a>
+		<a class="mm-stat ab-stat" href="#decided"><b>{{ stats.decided }}</b><span>{{ _("Recently decided") }}</span></a>
+	</div>
+
+	<section class="mm-section" id="pending">
+		<h2>{{ _("Leave requests") }}</h2>
+		{% for l in pending %}
+		<div class="ab-card hr-leave {{ 'has-work' if l.has_work }}" data-group="{{ l.group }}">
+			<div class="ab-card-head">
+				<div class="ab-req-main">
+					<div class="hr-avatar">{{ l.employee_name[:1] }}</div>
+					<div>
+						<div class="mm-title">{{ l.employee_name }} <span class="mm-meta">· {{ l.designation or "" }}</span></div>
+						<div class="mm-meta"><b>{{ l.leave_type }}</b> · {{ l.when }} · {{ "%g"|format(l.total_leave_days or 0) }} {{ _("day(s)") }}
+							{% if l.description %}· “{{ l.description }}”{% endif %}</div>
+					</div>
+				</div>
+				<div class="hr-balance {{ 'low' if not l.enough }}" title="{{ _('Balance before this leave') }}">
+					{% if l.balance is not none %}<b>{{ "%g"|format(l.balance) }}</b><span>{{ _("days left") }}</span>
+					{% else %}<span>{{ _("no balance") }}</span>{% endif %}
+				</div>
+			</div>
+
+			<!-- step tracker -->
+			<ol class="hr-steps">
+				{% for label, state in l.steps %}<li class="{{ state }}"><span></span>{{ label }}</li>{% endfor %}
+			</ol>
+
+			{% if l.clash_lines %}
+			<div class="hr-clash">
+				<div class="mm-meta"><b>{{ _("Assigned work on these dates") }}</b></div>
+				{% for line in l.clash_lines %}<div>{{ line }}</div>{% endfor %}
+			</div>
+			{% elif l.rs == "Replacement Done" %}
+			<div class="hr-note ok">✓ {{ _("The Allocation Manager has replaced this worker. You can approve.") }}</div>
+			{% endif %}
+			{% if l.rs == "AM Informed" %}
+			<div class="hr-note">{{ _("The Allocation Manager is arranging a replacement. You will get a notification when it is done.") }}</div>
+			{% endif %}
+			{% if not l.enough %}
+			<div class="hr-note bad">{{ _("Not enough {0} balance for this leave.").format(l.leave_type) }}</div>
+			{% endif %}
+
+			<div class="ab-card-foot">
+				<a class="ab-link" href="/desk/leave-application/{{ l.name }}">{{ l.name }} ↗</a>
+				<div class="mm-actions">
+					<button class="mm-btn red" data-leave="{{ l.name }}" data-action="reject">{{ _("Reject") }}</button>
+					{% if l.can_inform %}
+					<button class="mm-btn" data-leave="{{ l.name }}" data-action="inform">{{ _("Inform Allocation Manager") }}</button>
+					{% endif %}
+					<button class="mm-btn green" data-leave="{{ l.name }}" data-action="approve"
+						{% if not l.can_approve %}disabled title="{{ _('Replace the assigned work first') }}"{% endif %}>{{ _("Approve") }}</button>
+				</div>
+			</div>
+		</div>
+		{% endfor %}
+		<div class="ab-done" id="empty-tab" style="display:none">✓ {{ _("Nothing here.") }}</div>
+	</section>
+
+	<section class="mm-section" id="decided">
+		<h2>{{ _("Recently decided") }}</h2>
+		<table class="mm-table">
+			<thead><tr><th>{{ _("Employee") }}</th><th>{{ _("Dates") }}</th><th>{{ _("Type") }}</th><th>{{ _("Replacement") }}</th><th>{{ _("Status") }}</th></tr></thead>
+			<tbody>
+			{% for l in decided %}
+				<tr>
+					<td>{{ l.employee_name }}</td>
+					<td>{{ l.when }}</td>
+					<td>{{ l.leave_type }}</td>
+					<td class="mm-meta">{{ _(l.rs) }}</td>
+					<td><span class="mm-badge {{ l.badge }}">{{ _(l.status) }}</span></td>
+				</tr>
+			{% else %}
+				<tr><td colspan="5" class="mm-meta">{{ _("Nothing yet.") }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</section>
+</div>
+
+<script>
+frappe.ready(() => {
+	const toast = document.getElementById("toast");
+	const show = (text, ok = true) => {
+		toast.textContent = text;
+		toast.className = "ab-toast show " + (ok ? "ok" : "err");
+	};
+
+	// --- tabs
+	const cards = [...document.querySelectorAll(".hr-leave")];
+	const tabs = [...document.querySelectorAll("[data-tab]")];
+	const select_tab = (tab) => {
+		tabs.forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+		let shown = 0;
+		cards.forEach((c) => {
+			const on = !tab || c.dataset.group === tab;
+			c.style.display = on ? "" : "none";
+			shown += on ? 1 : 0;
+		});
+		document.getElementById("empty-tab").style.display = shown ? "none" : "";
+	};
+	tabs.forEach((t) => t.addEventListener("click", () => select_tab(t.dataset.tab)));
+	document.querySelectorAll("[data-tab-link]").forEach((a) => a.addEventListener("click", () => select_tab(a.dataset.tabLink)));
+	select_tab("action");
+
+	// --- actions
+	const done_text = {
+		inform: "{{ _('Allocation Manager informed.') }}",
+		approve: "{{ _('Leave approved. Attendance is marked On Leave.') }}",
+		reject: "{{ _('Leave rejected.') }}",
+	};
+	document.querySelectorAll("button[data-action]").forEach((btn) => {
+		btn.addEventListener("click", () => {
+			const action = btn.dataset.action;
+			if (action === "reject" && !confirm("{{ _('Reject this leave?') }}")) return;
+			frappe.call({
+				method: "manpower_management.portal.hr_leave_action",
+				args: { leave_application: btn.dataset.leave, action },
+				btn,
+				callback: () => {
+					show(done_text[action]);
+					setTimeout(() => window.location.reload(), 1200);
+				},
+				error: () => show("{{ _('Could not update the leave.') }}", false),
+			});
+		});
+	});
+});
+</script>
+{% endblock %}

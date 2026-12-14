@@ -1,0 +1,98 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm narrow">
+	{% include "templates/includes/mm_nav.html" %}
+	{% if not employee %}
+		<div class="mm-head"><div><h1>{{ _("My Schedule") }}</h1></div></div>
+		<div class="mm-empty">{{ _("Your login is not linked to an employee record. Please contact HR.") }}</div>
+	{% else %}
+
+	<div class="mm-head">
+		<div>
+			<h1>{{ _("My Schedule") }}</h1>
+			<p>{{ employee.employee_name }} · {{ employee.designation or "" }} ·
+				{{ active_count }} {{ _("upcoming job(s)") }}</p>
+		</div>
+		<div>
+			<a class="mm-btn" href="/desk/leave-application/new">{{ _("Apply for Leave") }}</a>
+		</div>
+	</div>
+
+	<div class="ms-top mm-section">
+		{% if next_job %}
+		<div class="ab-card ms-next">
+			<div class="mm-meta">{{ _("Your next job") }} · <b>{{ next_job.when_word }}</b></div>
+			<div class="ms-next-main">{{ next_job.customer }}</div>
+			<div class="ms-next-when">{{ next_job.date_label }} · {{ next_job.time_label }}</div>
+			{% if next_job.remarks %}<div class="mm-meta">{{ next_job.remarks }}</div>{% endif %}
+		</div>
+		{% else %}
+		<div class="ab-card ms-next empty">
+			<div class="mm-meta">{{ _("Your next job") }}</div>
+			<div class="ms-next-main">{{ _("Nothing assigned yet") }}</div>
+		</div>
+		{% endif %}
+		<div class="ms-balances">
+			{% for t, b in balances %}
+			<div class="mm-stat"><b>{{ "%g"|format(b) if b is not none else "-" }}</b><span>{{ _(t) }} {{ _("left") }}</span></div>
+			{% endfor %}
+		</div>
+	</div>
+
+	{% macro work_card(w, is_today=False) %}
+	<div class="mm-card {{ 'today' if is_today else '' }} {{ 'replaced' if w.status == 'Replaced' else '' }}">
+		<div class="mm-when">
+			<div class="mm-date">{{ w.date_label }}</div>
+			<div class="mm-time">{{ w.time_label }}</div>
+		</div>
+		<div class="mm-what">
+			<div class="mm-title">{{ w.customer }}</div>
+			<div class="mm-meta">{{ w.service_request }}{% if w.remarks %} · {{ w.remarks }}{% endif %}</div>
+		</div>
+		<span class="mm-badge {{ w.badge }}">{{ _(w.status) }}</span>
+	</div>
+	{% endmacro %}
+
+	<div class="mm-section">
+		<h2>{{ _("Today") }}</h2>
+		{% for w in today_work %}{{ work_card(w, True) }}{% else %}
+			<div class="mm-empty">{{ _("No work today.") }}</div>
+		{% endfor %}
+	</div>
+
+	<div class="mm-section">
+		<h2>{{ _("Upcoming") }}</h2>
+		{% if moved_count %}<div class="hr-note" style="margin:0 0 10px">{{ _("{0} job(s) were moved to other workers (for example during your leave).").format(moved_count) }}</div>{% endif %}
+		{% for w in upcoming %}{{ work_card(w) }}{% else %}
+			<div class="mm-empty">{{ _("No upcoming work.") }}</div>
+		{% endfor %}
+	</div>
+
+	{% if recent %}
+	<div class="mm-section">
+		<h2>{{ _("Last 14 days") }}</h2>
+		{% for w in recent %}{{ work_card(w) }}{% endfor %}
+	</div>
+	{% endif %}
+
+	<div class="mm-section">
+		<h2>{{ _("My Leave Requests") }}</h2>
+		{% for l in leaves %}
+		<div class="mm-card">
+			<div class="mm-when"><div class="mm-date">{{ l.dates }}</div></div>
+			<div class="mm-what">
+				<div class="mm-title">{{ l.leave_type }}</div>
+				<div class="mm-meta">{{ l.name }}{% if l.replacement_status and l.replacement_status != "Not Needed" %}
+					· {{ _("Replacement") }}: {{ l.replacement_status }}{% endif %}</div>
+			</div>
+			<span class="mm-badge {{ l.badge }}">{{ _(l.status) }}</span>
+		</div>
+		{% else %}
+			<div class="mm-empty">{{ _("No leave requests.") }}</div>
+		{% endfor %}
+	</div>
+
+	{% endif %}
+</div>
+{% endblock %}

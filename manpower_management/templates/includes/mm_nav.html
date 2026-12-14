@@ -1,0 +1,9 @@
+<link rel="stylesheet" href="/assets/manpower_management/css/manpower.css">
+<nav class="mm-nav">
+	{% for route, label in nav %}
+		<a href="/{{ route }}" class="{{ 'active' if route == active_route else '' }}">{{ label }}</a>
+	{% endfor %}
+	<span class="spacer"></span>
+	{% if is_desk_user %}<a href="/desk">{{ _("Desk") }}</a>{% endif %}
+	<a href="/logout">{{ _("Logout") }}</a>
+</nav>

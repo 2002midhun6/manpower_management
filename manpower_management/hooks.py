@@ -53,6 +53,7 @@ app_license = "mit"
 
 # include js in doctype views
 # doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Leave Application": "public/js/leave_application.js"}  # Milestone 4 buttons
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -73,6 +74,10 @@ app_license = "mit"
 # role_home_page = {
 # 	"Role": "home_page"
 # }
+
+# Milestone 5: every role lands on its own page after login (admins keep the desk)
+# Allocation Manager -> /allocation-board, HR -> /hr-leaves, Customer -> /request-service, Employee -> /my-schedule
+get_website_user_home_page = "manpower_management.portal.get_home_page_for_user"
 
 # Generators
 # ----------
@@ -97,6 +102,9 @@ app_license = "mit"
 
 # before_install = "manpower_management.install.before_install"
 # after_install = "manpower_management.install.after_install"
+
+# Milestone 4: custom fields on Leave Application + Allocation Manager read access
+after_migrate = ["manpower_management.leave.setup_customizations"]
 
 # Uninstallation
 # ------------
@@ -166,6 +174,13 @@ app_license = "mit"
 # 		"on_trash": "method"
 # 	}
 # }
+
+# Milestone 4: detect work clashes and block approval until replaced
+doc_events = {
+	"Leave Application": {
+		"validate": "manpower_management.leave.validate_leave_application",
+	}
+}
 
 # Scheduled Tasks
 # ---------------

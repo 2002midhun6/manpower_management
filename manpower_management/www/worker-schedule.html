@@ -1,0 +1,98 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm wide">
+	{% include "templates/includes/mm_nav.html" %}
+
+	{% if not emp %}
+		<div class="mm-empty">{{ _("Worker not found.") }}</div>
+	{% else %}
+
+	<div class="mm-head">
+		<div class="ab-req-main">
+			<div class="hr-avatar ws-avatar">{{ emp.employee_name[:1] }}</div>
+			<div>
+				{% if can_board %}<a class="ab-link" href="/allocation-board#roster">← {{ _("Allocation Board") }}</a>{% endif %}
+				<h1>{{ emp.employee_name }}</h1>
+				<p>{{ emp.designation }} · {{ emp.name }}</p>
+			</div>
+		</div>
+		<form class="mm-actions" method="get" action="/worker-schedule">
+			<input type="hidden" name="month" value="{{ month }}">
+			<select name="employee" class="ws-select" onchange="this.form.submit()">
+				{% for w in workers %}<option value="{{ w.name }}" {{ 'selected' if w.name == emp.name }}>{{ w.employee_name }} · {{ w.designation }}</option>{% endfor %}
+			</select>
+		</form>
+	</div>
+
+	<div class="mm-stats">
+		<div class="mm-stat ab-stat"><b>{{ stats.jobs }}</b><span>{{ _("Jobs this month") }}</span></div>
+		<div class="mm-stat ab-stat"><b>{{ stats.days }}</b><span>{{ _("Days working") }}</span></div>
+		<div class="mm-stat ab-stat {{ 'is-alert' if stats.leave }}"><b>{{ stats.leave }}</b><span>{{ _("Days on leave") }}</span></div>
+		<div class="mm-stat ab-stat"><b>{{ stats.moved }}</b><span>{{ _("Jobs moved to others") }}</span></div>
+	</div>
+
+	<!-- month navigation -->
+	<div class="ws-monthbar">
+		<a class="mm-btn light" href="?employee={{ emp.name }}&month={{ prev_month }}">‹ {{ _("Prev") }}</a>
+		<h2>{{ month_label }}</h2>
+		<a class="mm-btn light" href="?employee={{ emp.name }}&month={{ next_month }}">{{ _("Next") }} ›</a>
+		<a class="ab-link" href="?employee={{ emp.name }}&month={{ this_month }}">{{ _("This month") }}</a>
+	</div>
+
+	<!-- calendar -->
+	<div class="ws-cal">
+		{% for d in weekdays %}<div class="ws-wd">{{ d }}</div>{% endfor %}
+		{% for week in weeks %}{% for c in week %}
+		<div class="ws-day {{ 'out' if not c.in_month }} {{ 'today' if c.is_today }} {{ 'leave' if c.leave == 'Approved' }} {{ 'leave-open' if c.leave == 'Open' }}">
+			<div class="ws-num">{{ c.day }}</div>
+			{% if c.leave == "Approved" %}<span class="ab-pill leave">{{ _("Leave") }}</span>
+			{% elif c.leave == "Open" %}<span class="ab-pill leave-open" title="{{ _('Leave applied, not approved yet') }}">{{ _("Leave?") }}</span>{% endif %}
+			{% for j in c.jobs %}
+			<a class="ab-pill work" href="/desk/work-assignment/{{ j.name }}" title="{{ j.customer }} · {{ j.time }} · {{ j.service_request }}">{{ j.customer|truncate(14, True, "…") }}<small>{{ j.time }}</small></a>
+			{% endfor %}
+		</div>
+		{% endfor %}{% endfor %}
+	</div>
+	<div class="ab-legend mm-meta">
+		<span><i class="work"></i>{{ _("Working") }}</span><span><i class="leave"></i>{{ _("On leave") }}</span>
+		<span><i class="leave-open"></i>{{ _("Leave applied") }}</span>
+	</div>
+
+	<!-- list -->
+	<section class="mm-section" style="margin-top:28px">
+		<h2>{{ _("All jobs in") }} {{ month_label }} <span class="ab-count">{{ jobs|length }}</span></h2>
+		<table class="mm-table">
+			<thead><tr><th>{{ _("Date") }}</th><th>{{ _("Time") }}</th><th>{{ _("Customer") }}</th><th>{{ _("Request") }}</th><th>{{ _("Status") }}</th></tr></thead>
+			<tbody>
+			{% for j in jobs %}
+				<tr class="{{ 'ws-moved' if j.status == 'Replaced' }}">
+					<td>{{ j.date_label }}</td>
+					<td>{{ j.time }}</td>
+					<td>{{ j.customer }}{% if j.remarks %}<div class="mm-meta">{{ j.remarks }}</div>{% endif %}</td>
+					<td><a href="/desk/service-request/{{ j.service_request }}">{{ j.service_request }}</a></td>
+					<td><span class="mm-badge {{ j.badge }}">{{ _(j.status) }}</span></td>
+				</tr>
+			{% else %}
+				<tr><td colspan="5" class="mm-meta">{{ _("No work this month.") }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</section>
+
+	{% if leaves %}
+	<section class="mm-section">
+		<h2>{{ _("Leave in") }} {{ month_label }}</h2>
+		{% for l in leaves %}
+		<div class="mm-card">
+			<div class="mm-when"><div class="mm-date">{{ l.when }}</div></div>
+			<div class="mm-what"><div class="mm-title">{{ l.leave_type }}</div>
+				<div class="mm-meta">{{ l.name }}{% if l.replacement_status and l.replacement_status != "Not Needed" %} · {{ _("Replacement") }}: {{ l.replacement_status }}{% endif %}</div></div>
+			<span class="mm-badge {{ l.badge }}">{{ _(l.status) }}</span>
+		</div>
+		{% endfor %}
+	</section>
+	{% endif %}
+	{% endif %}
+</div>
+{% endblock %}
