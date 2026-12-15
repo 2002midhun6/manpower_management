@@ -49,7 +49,7 @@
 			{% if c.leave == "Approved" %}<span class="ab-pill leave">{{ _("Leave") }}</span>
 			{% elif c.leave == "Open" %}<span class="ab-pill leave-open" title="{{ _('Leave applied, not approved yet') }}">{{ _("Leave?") }}</span>{% endif %}
 			{% for j in c.jobs %}
-			<a class="ab-pill work" href="/desk/work-assignment/{{ j.name }}" title="{{ j.customer }} · {{ j.time }} · {{ j.service_request }}">{{ j.customer|truncate(14, True, "…") }}<small>{{ j.time }}</small></a>
+			<span class="ab-pill work" title="{{ j.customer }} · {{ j.time }} · {{ j.service_request }}">{{ j.customer|truncate(14, True, "…") }}<small>{{ j.time }}</small></span>
 			{% endfor %}
 		</div>
 		{% endfor %}{% endfor %}

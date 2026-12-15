@@ -21,13 +21,64 @@
 
 	<div id="toast" class="ab-toast" role="status"></div>
 
+	<!-- reject confirmation popup (shared by all request cards) -->
+	<dialog id="reject-dialog" class="ab-dialog">
+		<form method="dialog">
+			<div class="ab-dialog-icon">!</div>
+			<h3>{{ _("Reject request") }} <span id="reject-name"></span>?</h3>
+			<p class="mm-meta" id="reject-summary"></p>
+			<div class="ab-dialog-warn">
+				{{ _("This cannot be undone. The request will be closed, no workers can be assigned to it, and the customer will have to send a new request.") }}
+			</div>
+			<label for="reject-reason">{{ _("Reason") }} <span class="ab-req">*</span> <span class="mm-meta">{{ _("(the customer will see this)") }}</span></label>
+			<textarea id="reject-reason" rows="3" maxlength="300" placeholder="{{ _('e.g. No cleaner is free on that day') }}"></textarea>
+			<div class="ab-dialog-error" id="reject-error"></div>
+			<div class="ab-dialog-foot">
+				<button type="button" class="mm-btn light" id="reject-cancel">{{ _("Cancel") }}</button>
+				<button type="button" class="mm-btn danger" id="reject-confirm">{{ _("Yes, reject") }}</button>
+			</div>
+		</form>
+	</dialog>
+
 	<!-- counters (click to jump) -->
 	<div class="mm-stats">
+		<a class="mm-stat ab-stat {{ 'is-warn' if stats.review }}" href="#review"><b>{{ stats.review }}</b><span>{{ _("New requests to review") }}</span></a>
 		<a class="mm-stat ab-stat {{ 'is-alert' if stats.leaves }}" href="#leaves"><b>{{ stats.leaves }}</b><span>{{ _("Leaves to cover") }}</span></a>
 		<a class="mm-stat ab-stat {{ 'is-warn' if stats.open }}" href="#requests"><b>{{ stats.open }}</b><span>{{ _("Requests need workers") }}</span></a>
 		<a class="mm-stat ab-stat" href="#roster"><b>{{ stats.working }}</b><span>{{ _("Working today") }}</span></a>
 		<a class="mm-stat ab-stat is-ok" href="#roster"><b>{{ stats.free }}</b><span>{{ _("Free today") }}</span></a>
 	</div>
+
+	<!-- 0. new requests: accept or reject -->
+	<section class="mm-section" id="review">
+		<h2>{{ _("New requests to review") }} <span class="ab-count">{{ new_requests|length }}</span></h2>
+		{% for r in new_requests %}
+		<div class="ab-card ab-review" data-request="{{ r.name }}" data-designation="{{ r.designation }}">
+			<div class="ab-card-head">
+				<div>
+					<div class="mm-title">{{ r.customer }} <span class="mm-meta">· {{ r.name }}</span></div>
+					<div class="mm-meta">{{ r.no_of_workers }} × {{ _(r.designation) }} · {{ _(r.schedule_type) }}</div>
+					<div class="mm-meta">{{ r.when }} · {{ r.hours }}</div>
+				</div>
+				<span class="ab-urgency {{ r.urgency_class }}">{{ _(r.urgency) }}</span>
+			</div>
+			{% if r.remarks %}<div class="mm-meta ab-review-note">“{{ r.remarks }}”</div>{% endif %}
+			<div class="ab-review-fit {{ 'ok' if r.enough else 'short' }}">
+				{% if r.enough %}✓ {{ r.free_all_days }} {{ _("of") }} {{ r.team }} {{ _(r.designation) }}(s) {{ _("free on every day. Enough to cover it.") }}
+				{% else %}⚠ {{ _("Only") }} {{ r.free_all_days }} {{ _("of") }} {{ r.team }} {{ _(r.designation) }}(s) {{ _("free on every day, needs") }} {{ r.no_of_workers }}.{% endif %}
+			</div>
+			<div class="ab-card-foot">
+				<span></span>
+				<div class="mm-actions">
+					<button type="button" class="mm-btn red" data-action="reject" data-summary="{{ r.customer }} · {{ r.no_of_workers }} × {{ _(r.designation) }} · {{ r.when }}">{{ _("Reject") }}</button>
+					<button type="button" class="mm-btn green" data-action="accept">{{ _("Accept") }}</button>
+				</div>
+			</div>
+		</div>
+		{% else %}
+			<div class="ab-done">✓ {{ _("No new request waiting.") }}</div>
+		{% endfor %}
+	</section>
 
 	<!-- 1. leaves -->
 	<section class="mm-section" id="leaves">
@@ -100,7 +151,7 @@
 			</div>
 
 			<div class="ab-card-foot">
-				<a class="ab-link" href="/desk/service-request/{{ r.name }}">{{ r.name }} ↗</a>
+				<span class="mm-meta">{{ r.name }}</span>
 				<div class="mm-actions">
 					{% if r.free %}
 					<button type="button" class="mm-btn light" data-autopick>{{ _("Auto-pick") }}</button>
@@ -141,7 +192,7 @@
 						<td class="{{ c.state }} {{ 'today' if roster_days[loop.index0].is_today }}">
 							{% if c.state == "leave" %}<span class="ab-pill leave">{{ _("Leave") }}</span>
 							{% elif c.state == "work" %}
-								{% for j in c.jobs %}<a class="ab-pill work" href="/desk/work-assignment/{{ j.name }}" title="{{ j.customer }} {{ j.time }}">{{ j.customer|truncate(12, True, "…") }}<small>{{ j.time }}</small></a>{% endfor %}
+								{% for j in c.jobs %}<span class="ab-pill work" title="{{ j.customer }} {{ j.time }}">{{ j.customer|truncate(12, True, "…") }}<small>{{ j.time }}</small></span>{% endfor %}
 							{% else %}<span class="ab-free">{{ _("free") }}</span>{% endif %}
 						</td>
 						{% endfor %}
@@ -221,6 +272,65 @@ frappe.ready(() => {
 				error: () => show("{{ _('Could not assign. Please try again.') }}", false),
 			});
 		});
+	});
+
+	// --- new requests: accept / reject
+	const dlg = document.getElementById("reject-dialog");
+	const reasonInput = document.getElementById("reject-reason");
+	const reasonError = document.getElementById("reject-error");
+	const confirmBtn = document.getElementById("reject-confirm");
+	let rejecting = null; // request name the popup is open for
+
+	const openReject = (request, summary) => {
+		rejecting = request;
+		document.getElementById("reject-name").textContent = request;
+		document.getElementById("reject-summary").textContent = summary;
+		reasonInput.value = "";
+		reasonError.textContent = "";
+		dlg.showModal(); // blocks the page until Cancel / Yes
+		reasonInput.focus();
+	};
+	document.getElementById("reject-cancel").addEventListener("click", () => dlg.close());
+
+	confirmBtn.addEventListener("click", () => {
+		const reason = reasonInput.value.trim();
+		if (!reason) {
+			reasonError.textContent = "{{ _('Please type a reason. The customer will see it.') }}";
+			reasonInput.focus();
+			return;
+		}
+		frappe.call({
+			method: "manpower_management.allocation.reject_request",
+			args: { service_request: rejecting, reason },
+			btn: confirmBtn,
+			callback: () => {
+				dlg.close();
+				show(`${rejecting} {{ _("rejected. The customer can see the reason.") }}`);
+				reload_soon();
+			},
+			error: () => (reasonError.textContent = "{{ _('Could not reject. Please try again.') }}"),
+		});
+	});
+
+	document.querySelectorAll(".ab-review").forEach((card) => {
+		const request = card.dataset.request;
+		const acceptBtn = card.querySelector("[data-action=accept]");
+		const rejectBtn = card.querySelector("[data-action=reject]");
+
+		acceptBtn.addEventListener("click", () => {
+			frappe.call({
+				method: "manpower_management.allocation.accept_request",
+				args: { service_request: request },
+				btn: acceptBtn,
+				callback: () => {
+					show(`${request} {{ _("accepted. It is now under 'Requests need workers'.") }}`);
+					reload_soon();
+				},
+				error: () => show("{{ _('Could not accept. Please try again.') }}", false),
+			});
+		});
+
+		rejectBtn.addEventListener("click", () => openReject(request, rejectBtn.dataset.summary));
 	});
 
 	// --- leave cards: replace every slot in one click

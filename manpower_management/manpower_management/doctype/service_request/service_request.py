@@ -9,6 +9,14 @@ FULL_DAY_TO = "18:00:00"
 
 
 class ServiceRequest(Document):
+	def before_insert(self):
+		# every new request waits for the Allocation Manager to accept it
+		self.status = "Pending Approval"
+		self.rejection_reason = None
+
+	def after_insert(self):
+		notify_allocation_managers(self)
+
 	def validate(self):
 		self.fill_defaults()
 		self.validate_workers()
@@ -22,9 +30,10 @@ class ServiceRequest(Document):
 		and the status (Open / Partially Assigned / Assigned) must be recalculated."""
 		if self.is_new() or not self.has_value_changed("no_of_workers"):
 			return
-		if self.status in ("Completed", "Cancelled"):
+		from manpower_management.allocation import FROZEN, get_assigned_count_per_date, get_request_dates
+
+		if self.status in FROZEN:  # not accepted yet / rejected / finished: keep the status as it is
 			return
-		from manpower_management.allocation import get_assigned_count_per_date, get_request_dates
 
 		counts = get_assigned_count_per_date(self.name)
 		most = max(counts.values(), default=0)
@@ -81,3 +90,26 @@ class ServiceRequest(Document):
 			frappe.throw(
 				_("Workers are already assigned. Remove the Work Assignments before changing the schedule.")
 			)
+
+
+def notify_allocation_managers(sr):
+	"""Bell notification: a new request is waiting to be accepted or rejected."""
+	from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+	from manpower_management.leave import users_with_role
+
+	users = users_with_role("Allocation Manager")
+	if not users:
+		return
+	enqueue_create_notification(
+		users,
+		{
+			"type": "Alert",
+			"document_type": "Service Request",
+			"document_name": sr.name,
+			"subject": _("New request {0}: {1} x {2} for {3} - accept or reject").format(
+				sr.name, sr.no_of_workers, sr.designation, sr.customer
+			),
+			"from_user": frappe.session.user,
+		},
+	)

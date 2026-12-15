@@ -272,3 +272,37 @@
 .ws-moved { opacity: .55; }
 .ws-moved td:first-child { text-decoration: line-through; }
 @media (max-width: 700px) { .ws-day { min-height: 64px; } .ws-day .ab-pill small { display: none; } }
+
+/* ---------------------------------------------------------------- request approval */
+.mm-badge.Pending-Approval { background: #fef3c7; color: #92400e; }
+.ab-review { border-left: 4px solid #f59e0b; }
+.ab-review-note { margin-top: 8px; font-style: italic; }
+.ab-review-fit { margin-top: 10px; font-size: 13px; padding: 6px 10px; border-radius: 8px; }
+.ab-review-fit.ok { background: #f0fdf4; color: #166534; }
+.ab-review-fit.short { background: #fef2f2; color: #991b1b; }
+.mm-btn.danger { background: #dc2626; border-color: #dc2626; color: #fff !important; }
+
+/* reject confirmation popup */
+.ab-dialog { border: none; border-radius: 14px; padding: 0; width: min(460px, 92vw); box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+.ab-dialog::backdrop { background: rgba(17,24,39,.45); }
+.ab-dialog form { padding: 24px; }
+.ab-dialog h3 { margin: 10px 0 4px; font-size: 18px; }
+.ab-dialog-icon { width: 40px; height: 40px; border-radius: 50%; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 20px;
+	display: flex; align-items: center; justify-content: center; }
+.ab-dialog-warn { margin: 14px 0; padding: 10px 12px; border-radius: 8px; background: #fef2f2; color: #991b1b; font-size: 13px; }
+.ab-dialog label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.ab-dialog textarea { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; resize: vertical; }
+.ab-dialog textarea:focus { outline: 2px solid #fca5a5; border-color: #f87171; }
+.ab-req { color: #dc2626; }
+.ab-dialog-error { color: #dc2626; font-size: 12px; min-height: 16px; margin-top: 4px; }
+.ab-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.rs-rejected { margin-top: 10px; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #991b1b; }
+
+
+/* request page: "+ New company" next to the customer list, and its popup */
+.rs-customer-pick { display: flex; gap: 8px; align-items: stretch; margin-top: 4px; }
+.rs-customer-pick select { flex: 1; margin-top: 0 !important; }
+.rs-customer-pick .mm-btn { white-space: nowrap; }
+.ab-dialog input:not([type=checkbox]) { display: block; width: 100%; padding: 8px 10px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; }
+.ab-dialog input:not([type=checkbox]):focus { outline: 2px solid #93c5fd; border-color: #60a5fa; }
+.ab-dialog .cd-check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 4px 0 12px; cursor: pointer; }

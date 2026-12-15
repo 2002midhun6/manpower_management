@@ -1,0 +1,165 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="mm wide">
+	{% include "templates/includes/mm_nav.html" %}
+
+	<div class="mm-head">
+		<div>
+			<h1>{{ _("Employees") }}</h1>
+			<p>{{ _("Add a worker: their login, worker type and leave balance are set up in one step.") }}</p>
+		</div>
+	</div>
+
+	<div id="toast" class="ab-toast" role="status"></div>
+
+	<div class="mm-stats">
+		<div class="mm-stat ab-stat"><b>{{ stats.total }}</b><span>{{ _("Active workers") }}</span></div>
+		{% for d in designations %}
+		<div class="mm-stat ab-stat"><b>{{ stats[d] }}</b><span>{{ _(d) }}s</span></div>
+		{% endfor %}
+	</div>
+
+	<!-- add employee -->
+	<section class="mm-section">
+		<h2>{{ _("Add employee") }}</h2>
+		<form id="employee-form" class="ab-card rs-form" autocomplete="off">
+			<div class="rs-step">
+				<div class="rs-step-title"><span>1</span>{{ _("Worker") }}</div>
+				<div class="rs-row">
+					<label class="rs-label">{{ _("First name") }} <span class="ab-req">*</span>
+						<input name="first_name" required maxlength="60">
+					</label>
+					<label class="rs-label">{{ _("Last name") }}
+						<input name="last_name" maxlength="60">
+					</label>
+				</div>
+				<div class="rs-row">
+					<div class="rs-label">{{ _("Worker type (designation)") }} <span class="ab-req">*</span>
+						<div class="rs-toggle">
+							{% for d in designations %}
+							<label class="{{ 'selected' if loop.first }}"><input type="radio" name="designation" value="{{ d }}" {{ 'checked' if loop.first }}><span>{{ _(d) }}</span></label>
+							{% endfor %}
+						</div>
+					</div>
+					<label class="rs-label">{{ _("Gender") }} <span class="ab-req">*</span>
+						<select name="gender" required>
+							<option value="">{{ _("Choose…") }}</option>
+							{% for g in genders %}<option value="{{ g }}">{{ _(g) }}</option>{% endfor %}
+						</select>
+					</label>
+				</div>
+				<div class="rs-row">
+					<label class="rs-label">{{ _("Date of birth") }} <span class="ab-req">*</span>
+						<input type="date" name="date_of_birth" required max="{{ today }}">
+					</label>
+					<label class="rs-label">{{ _("Date of joining") }} <span class="ab-req">*</span>
+						<input type="date" name="date_of_joining" required value="{{ today }}">
+					</label>
+				</div>
+				<div class="rs-row">
+					<label class="rs-label">{{ _("Mobile") }}
+						<input type="tel" name="mobile" maxlength="20">
+					</label>
+					<span></span>
+				</div>
+			</div>
+
+			<div class="rs-step">
+				<div class="rs-step-title"><span>2</span>{{ _("Login") }}</div>
+				<div class="rs-row">
+					<label class="rs-label">{{ _("Email (used to log in)") }} <span class="ab-req">*</span>
+						<input type="email" name="email" required maxlength="140">
+					</label>
+					<label class="rs-label">{{ _("First password") }} <span class="ab-req">*</span>
+						<input type="password" name="password" required minlength="8" autocomplete="new-password">
+						<span class="mm-hint">{{ _("At least 8 characters, with letters, numbers and a symbol. Give it to the worker.") }}</span>
+					</label>
+				</div>
+				<div class="mm-hint" style="margin-top: 12px">
+					{{ _("The worker gets the Employee role (My Schedule page) and the Standard Leave Policy. You will approve their leave.") }}
+				</div>
+			</div>
+
+			<div class="ab-card-foot" style="padding: 0 20px 18px">
+				<span class="rs-sum-error" id="form-error"></span>
+				<button type="submit" class="mm-btn">{{ _("Add employee") }}</button>
+			</div>
+		</form>
+	</section>
+
+	<!-- team list -->
+	<section class="mm-section">
+		<h2>{{ _("Workers") }} <span class="ab-count">{{ employees|length }}</span></h2>
+		<table class="mm-table">
+			<thead>
+				<tr>
+					<th>{{ _("Name") }}</th><th>{{ _("Worker type") }}</th><th>{{ _("Login") }}</th>
+					<th>{{ _("Joined") }}</th><th>{{ _("Casual leave left") }}</th><th>{{ _("Status") }}</th>
+				</tr>
+			</thead>
+			<tbody>
+			{% for e in employees %}
+				<tr>
+					<td>{{ e.employee_name }}<div class="mm-meta">{{ e.name }}{% if e.cell_number %} · {{ e.cell_number }}{% endif %}</div></td>
+					<td>{{ _(e.designation) }}</td>
+					<td>{{ e.user_id or "-" }}</td>
+					<td>{{ e.joined }}</td>
+					<td>{{ "%g"|format(e.casual_left) if e.casual_left is not none else "-" }}</td>
+					<td><span class="mm-badge {{ 'Approved' if e.status == 'Active' else 'Rejected' }}">{{ _(e.status) }}</span></td>
+				</tr>
+			{% else %}
+				<tr><td colspan="6" class="mm-meta">{{ _("No workers yet.") }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</section>
+</div>
+
+<script>
+frappe.ready(() => {
+	const form = document.getElementById("employee-form");
+	const toast = document.getElementById("toast");
+	const errorBox = document.getElementById("form-error");
+	const show = (text, ok = true) => {
+		toast.textContent = text;
+		toast.className = "ab-toast show " + (ok ? "ok" : "err");
+	};
+
+	// worker type toggle: highlight the chosen one
+	form.querySelectorAll(".rs-toggle input").forEach((input) =>
+		input.addEventListener("change", () =>
+			form.querySelectorAll(".rs-toggle label").forEach((l) =>
+				l.classList.toggle("selected", l.querySelector("input").checked)
+			)
+		)
+	);
+
+	form.addEventListener("submit", (e) => {
+		e.preventDefault();
+		errorBox.textContent = "";
+		const data = Object.fromEntries(new FormData(form).entries());
+		frappe.call({
+			method: "manpower_management.portal.hr_add_employee",
+			args: data,
+			btn: form.querySelector("button[type=submit]"),
+			callback: (r) => {
+				const out = r.message;
+				show(`${out.employee_name} (${out.employee}) {{ _("added. Login") }}: ${out.email}`);
+				setTimeout(() => window.location.reload(), 1600);
+			},
+			error: (r) => {
+				// show the server's message (e.g. "email already used", weak password) next to the button
+				let msg = "{{ _('Could not add the employee. Please check the details.') }}";
+				try {
+					const m = JSON.parse(JSON.parse(r._server_messages)[0]).message;
+					if (m) msg = frappe.utils.html2text ? frappe.utils.html2text(m) : m.replace(/<[^>]+>/g, "");
+				} catch (err) {}
+				errorBox.textContent = msg;
+				show(msg, false);
+			},
+		});
+	});
+});
+</script>
+{% endblock %}

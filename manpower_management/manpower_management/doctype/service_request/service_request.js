@@ -7,6 +7,16 @@ frappe.ui.form.on("Service Request", {
 
 		if (frm.is_new()) return;
 
+		// new request -> the Allocation Manager accepts or rejects it first
+		if (frm.doc.status === "Pending Approval") {
+			frm.dashboard.set_headline(__("Waiting for the Allocation Manager to accept or reject this request."));
+			if (frappe.user.has_role(["Allocation Manager", "System Manager"])) {
+				frm.add_custom_button(__("Reject"), () => reject_request(frm));
+				frm.add_custom_button(__("Accept"), () => accept_request(frm)).addClass("btn-primary");
+			}
+			return;
+		}
+
 		// still needs workers -> Assign
 		if (["Open", "Partially Assigned"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Assign Workers"), () => show_assign_dialog(frm)).addClass(
@@ -31,6 +41,52 @@ frappe.ui.form.on("Service Request", {
 		}
 	},
 });
+
+function accept_request(frm) {
+	frappe
+		.call("manpower_management.allocation.accept_request", { service_request: frm.doc.name })
+		.then(() => {
+			frappe.show_alert({ message: __("Accepted. You can assign workers now."), indicator: "green" });
+			frm.reload_doc();
+		});
+}
+
+function reject_request(frm) {
+	const d = new frappe.ui.Dialog({
+		title: __("Reject request {0}?", [frm.doc.name]),
+		fields: [
+			{
+				fieldtype: "HTML",
+				options: `<div class="alert alert-danger" style="margin-bottom: 0">
+					<b>${__("This cannot be undone.")}</b>
+					${__("The request will be closed, no workers can be assigned to it, and the customer will have to send a new request.")}
+				</div>`,
+			},
+			{
+				fieldname: "reason",
+				fieldtype: "Small Text",
+				label: __("Reason (the customer will see this)"),
+				reqd: 1,
+			},
+		],
+		primary_action_label: __("Yes, reject"),
+		primary_action(values) {
+			frappe
+				.call("manpower_management.allocation.reject_request", {
+					service_request: frm.doc.name,
+					reason: values.reason,
+				})
+				.then(() => {
+					d.hide();
+					frappe.show_alert({ message: __("Request rejected"), indicator: "red" });
+					frm.reload_doc();
+				});
+		},
+	});
+	// red button: this is a destructive action
+	d.get_primary_btn().removeClass("btn-primary").addClass("btn-danger");
+	d.show();
+}
 
 function show_assign_dialog(frm) {
 	if (frm.is_dirty()) {

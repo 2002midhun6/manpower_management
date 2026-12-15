@@ -21,6 +21,7 @@ NAV = [
 	("request-service", "Request Service", ("Customer", *STAFF)),
 	("allocation-board", "Allocation Board", STAFF),
 	("hr-leaves", "HR Leaves", HR),
+	("hr-employees", "Employees", HR),
 	("my-schedule", "My Schedule", ("Employee",)),
 ]
 
@@ -143,6 +144,162 @@ def hr_leave_action(leave_application, action):
 	doc.status = "Approved" if action == "approve" else "Rejected"
 	doc.submit()  # our validate hook still blocks approval while work is not replaced
 	return doc.status
+
+
+# ---------------------------------------------------------------- /hr-employees
+
+
+@frappe.whitelist()
+def hr_add_employee(
+	first_name,
+	gender,
+	date_of_birth,
+	date_of_joining,
+	designation,
+	email,
+	password,
+	last_name=None,
+	mobile=None,
+):
+	"""HR adds a worker in one step: login + Employee (with designation) + leave policy.
+	Everything is in one request, so if any step fails nothing is saved."""
+	from frappe.utils import getdate, today, validate_email_address
+
+	from manpower_management.setup import HOLIDAY_LIST, LEAVE_POLICY, PERIOD_FROM, PERIOD_TO
+
+	if not set(frappe.get_roles()).intersection(HR):
+		frappe.throw(_("Only HR can add employees"), frappe.PermissionError)
+
+	# ---- check the form
+	first_name = (first_name or "").strip()
+	email = (email or "").strip().lower()
+	if not first_name:
+		frappe.throw(_("First name is required"))
+	if designation not in DESIGNATIONS:
+		frappe.throw(_("Please choose Cleaner or Car Washer"))
+	if not frappe.db.exists("Gender", gender):
+		frappe.throw(_("Please choose a gender"))
+	validate_email_address(email, throw=True)
+	if frappe.db.exists("User", email):
+		frappe.throw(_("{0} is already used by another login").format(email))
+	if len(password or "") < 8:
+		frappe.throw(_("Password must be at least 8 characters"))
+	dob, doj = getdate(date_of_birth), getdate(date_of_joining)
+	if dob >= getdate(today()):
+		frappe.throw(_("Date of birth must be in the past"))
+	if doj <= dob:
+		frappe.throw(_("Date of joining must be after the date of birth"))
+
+	# ---- 1. login (only the Employee role: sees their own schedule and leaves)
+	user = frappe.get_doc(
+		{
+			"doctype": "User",
+			"email": email,
+			"first_name": first_name,
+			"last_name": last_name,
+			"mobile_no": mobile,
+			"send_welcome_email": 0,
+			"new_password": password,
+			"roles": [{"role": "Employee"}],
+		}
+	)
+	user.insert(ignore_permissions=True)  # HR may not manage Users in general; role checked above
+
+	# ---- 2. employee record, linked to the login
+	company = frappe.defaults.get_global_default("company")
+	emp = frappe.get_doc(
+		{
+			"doctype": "Employee",
+			"first_name": first_name,
+			"last_name": last_name,
+			"gender": gender,
+			"date_of_birth": dob,
+			"date_of_joining": doj,
+			"designation": designation,
+			"cell_number": mobile,
+			"company": company,
+			"status": "Active",
+			"holiday_list": HOLIDAY_LIST,
+			"user_id": email,
+			"create_user_permission": 1,  # the worker only sees their own records
+			"leave_approver": frappe.session.user,  # this HR person approves their leave
+		}
+	)
+	emp.insert()
+
+	# ---- 3. leave policy -> leave balance for the current leave year
+	policy = frappe.db.get_value("Leave Policy", {"title": LEAVE_POLICY, "docstatus": 1})
+	period_from, period_to = getdate(PERIOD_FROM), getdate(PERIOD_TO)
+	if policy and doj <= period_to:
+		lpa = frappe.get_doc(
+			{
+				"doctype": "Leave Policy Assignment",
+				"employee": emp.name,
+				"leave_policy": policy,
+				"effective_from": max(period_from, doj),
+				"effective_to": period_to,
+			}
+		)
+		lpa.insert()
+		lpa.submit()  # HRMS creates the leave allocations on submit
+
+	return {"employee": emp.name, "employee_name": emp.employee_name, "email": email}
+
+
+@frappe.whitelist()
+def am_add_customer(company_name, mobile=None, email=None, password=None):
+	"""Allocation Manager adds a new customer company from the request page.
+	Optional: a login (email + password) so the company can send its own requests."""
+	from frappe.utils import validate_email_address
+
+	if not set(frappe.get_roles()).intersection(STAFF):
+		frappe.throw(_("Only the Allocation Manager can add companies"), frappe.PermissionError)
+
+	# ---- check the form
+	company_name = " ".join((company_name or "").split())  # trim + collapse spaces
+	mobile = (mobile or "").strip() or None
+	email = (email or "").strip().lower() or None
+	if not company_name:
+		frappe.throw(_("Company name is required"))
+	if frappe.db.exists("Customer", {"customer_name": company_name}) or frappe.db.exists("Customer", company_name):
+		frappe.throw(_("{0} already exists. Choose it from the list.").format(company_name))
+	if email:
+		validate_email_address(email, throw=True)
+		if frappe.db.exists("User", email):
+			frappe.throw(_("{0} is already used by another login").format(email))
+		if len(password or "") < 8:
+			frappe.throw(_("Password must be at least 8 characters"))
+
+	# ---- 1. the login first (a website user: no desk), so it can be linked below
+	if email:
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": company_name,
+				"user_type": "Website User",
+				"mobile_no": mobile,
+				"send_welcome_email": 0,
+				"new_password": password,
+				"roles": [{"role": "Customer"}],
+			}
+		).insert(ignore_permissions=True)  # AM may not manage Users in general; role checked above
+
+	# ---- 2. the customer (ERPNext makes a primary Contact from mobile / email)
+	cust = frappe.get_doc(
+		{
+			"doctype": "Customer",
+			"customer_name": company_name,
+			"customer_type": "Company",
+			"customer_group": "Commercial",
+			"territory": "India",
+			"mobile_no": mobile,
+			"email_id": email,
+			"portal_users": [{"user": email}] if email else [],
+		}
+	)
+	cust.insert(ignore_permissions=True)  # AM has no Customer create right; only this action allows it
+	return {"customer": cust.name, "email": email}
 
 
 def leave_balance(employee, leave_type, on_date=None):

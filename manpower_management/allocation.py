@@ -15,6 +15,11 @@ from frappe.utils import add_days, date_diff, get_time, getdate
 
 ACTIVE = "Assigned"  # only these assignments block a worker
 
+# Service Request statuses
+NOT_ACCEPTED = ("Pending Approval", "Rejected")  # AM has not accepted it: no workers can be assigned
+FROZEN = ("Completed", "Cancelled", *NOT_ACCEPTED)  # status is never recalculated from assignments
+DECIDERS = ("Allocation Manager", "System Manager")  # who may accept / reject a request
+
 
 # ---------------------------------------------------------------- small helpers
 
@@ -81,7 +86,7 @@ def update_request_status(service_request, ignore=None):
 		["name", "status", "start_date", "end_date", "no_of_workers"],
 		as_dict=True,
 	)
-	if not sr or sr.status in ("Completed", "Cancelled"):
+	if not sr or sr.status in FROZEN:
 		return
 
 	counts = get_assigned_count_per_date(service_request, ignore=ignore)
@@ -163,7 +168,9 @@ def assign_workers(service_request, employees):
 	frappe.has_permission("Work Assignment", "create", throw=True)
 
 	sr = frappe.get_doc("Service Request", service_request)
-	if sr.status in ("Completed", "Cancelled"):
+	if sr.status == "Pending Approval":
+		frappe.throw(_("Accept the request before assigning workers"))
+	if sr.status in ("Completed", "Cancelled", "Rejected"):
 		frappe.throw(_("Cannot assign workers to a {0} request").format(sr.status))
 
 	dates = get_request_dates(sr)
@@ -200,6 +207,40 @@ def assign_workers(service_request, employees):
 		"skipped": skipped,
 		"status": frappe.db.get_value("Service Request", sr.name, "status"),
 	}
+
+
+# ---------------------------------------------------------------- accept / reject a new request
+
+
+def get_pending_request(service_request):
+	"""The request, if the current user may decide on it and it is still waiting."""
+	if not set(frappe.get_roles()).intersection(DECIDERS):
+		frappe.throw(_("Only the Allocation Manager can accept or reject requests"), frappe.PermissionError)
+	sr = frappe.get_doc("Service Request", service_request)
+	if sr.status != "Pending Approval":
+		frappe.throw(_("{0} is already {1}").format(sr.name, sr.status))
+	return sr
+
+
+@frappe.whitelist()
+def accept_request(service_request):
+	"""Pending Approval -> Open: the request can now get workers."""
+	sr = get_pending_request(service_request)
+	sr.db_set("status", "Open")
+	sr.add_comment("Info", _("Accepted by {0}").format(frappe.session.user))
+	return "Open"
+
+
+@frappe.whitelist()
+def reject_request(service_request, reason):
+	"""Pending Approval -> Rejected, with the reason the customer will see."""
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("Please give a reason for rejecting"))
+	sr = get_pending_request(service_request)
+	sr.db_set({"status": "Rejected", "rejection_reason": reason})
+	sr.add_comment("Info", _("Rejected by {0}: {1}").format(frappe.session.user, reason))
+	return "Rejected"
 
 
 # ---------------------------------------------------------------- replace a worker

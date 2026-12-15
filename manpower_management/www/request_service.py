@@ -33,7 +33,7 @@ def get_context(context):
 		filters=filters,
 		fields=[
 			"name", "customer", "designation", "no_of_workers", "schedule_type",
-			"start_date", "end_date", "from_time", "to_time", "status",
+			"start_date", "end_date", "from_time", "to_time", "status", "rejection_reason",
 		],
 		order_by="creation desc",
 		limit=15,

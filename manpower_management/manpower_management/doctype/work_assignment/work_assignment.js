@@ -10,9 +10,9 @@ frappe.ui.form.on("Work Assignment", {
 				exclude: frm.is_new() ? "" : frm.doc.name, // a saved record doesn't block itself
 			},
 		}));
-		// only open (not finished) requests
+		// only accepted, not finished requests
 		frm.set_query("service_request", () => ({
-			filters: { status: ["not in", ["Completed", "Cancelled"]] },
+			filters: { status: ["not in", ["Pending Approval", "Rejected", "Completed", "Cancelled"]] },
 		}));
 		limit_date_to_request(frm, false);
 

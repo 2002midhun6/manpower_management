@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_time, getdate
 
-from manpower_management.allocation import get_busy_reason, update_request_status
+from manpower_management.allocation import NOT_ACCEPTED, get_busy_reason, update_request_status
 
 
 class WorkAssignment(Document):
@@ -24,6 +24,7 @@ class WorkAssignment(Document):
 		self.validate_designation()
 		self.validate_within_request()
 		if self.status == "Assigned":
+			self.validate_request_accepted()
 			self.validate_employee_is_free()
 			self.validate_replaces()
 			self.validate_day_not_full()
@@ -42,6 +43,16 @@ class WorkAssignment(Document):
 	def on_trash(self):
 		# recount without this (deleted) assignment
 		update_request_status(self.service_request, ignore=self.name)
+
+	def validate_request_accepted(self):
+		"""Workers can only be put on a request the Allocation Manager has accepted."""
+		status = frappe.db.get_value("Service Request", self.service_request, "status")
+		if status in NOT_ACCEPTED:
+			frappe.throw(
+				_("{0} is {1}. Accept it before assigning workers.").format(self.service_request, status)
+				if status == "Pending Approval"
+				else _("{0} was rejected. No workers can be assigned.").format(self.service_request)
+			)
 
 	def validate_time(self):
 		if get_time(self.from_time) >= get_time(self.to_time):

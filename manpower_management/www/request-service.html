@@ -13,6 +13,37 @@
 
 	<div id="toast" class="ab-toast" role="status"></div>
 
+	{% if is_staff %}
+	<!-- popup: add a new customer company -->
+	<dialog id="company-dialog" class="ab-dialog">
+		<form id="company-form" method="dialog" novalidate>
+			<h3>{{ _("New company") }}</h3>
+			<p class="mm-meta">{{ _("Add a customer that is not in the list yet.") }}</p>
+
+			<label for="co-name">{{ _("Company name") }} <span class="ab-req">*</span></label>
+			<input id="co-name" name="company_name" maxlength="140" placeholder="{{ _('e.g. Green Park Apartments') }}">
+
+			<label for="co-mobile">{{ _("Contact mobile") }}</label>
+			<input id="co-mobile" name="mobile" type="tel" maxlength="20">
+
+			<label class="cd-check"><input type="checkbox" id="co-login"> {{ _("Give this company a login (they can send their own requests)") }}</label>
+			<div id="co-login-fields" hidden>
+				<label for="co-email">{{ _("Login email") }} <span class="ab-req">*</span></label>
+				<input id="co-email" name="email" type="email">
+				<label for="co-password">{{ _("First password") }} <span class="ab-req">*</span></label>
+				<input id="co-password" name="password" type="text" minlength="8" autocomplete="new-password">
+				<div class="mm-meta">{{ _("At least 8 characters, with letters, numbers and a symbol. Give it to the customer.") }}</div>
+			</div>
+
+			<div class="ab-dialog-error" id="co-error"></div>
+			<div class="ab-dialog-foot">
+				<button type="button" class="mm-btn light" id="co-cancel">{{ _("Cancel") }}</button>
+				<button type="button" class="mm-btn" id="co-save">{{ _("Add company") }}</button>
+			</div>
+		</form>
+	</dialog>
+	{% endif %}
+
 	{% if not is_staff and not customer %}
 		<div class="mm-empty">{{ _("Your login is not linked to a customer. Please contact us.") }}</div>
 	{% else %}
@@ -23,12 +54,15 @@
 			<div class="rs-step">
 				<div class="rs-step-title"><span>1</span>{{ _("Who and what") }}</div>
 				{% if is_staff %}
-				<label class="rs-label">{{ _("Customer") }}
-					<select name="customer" required>
-						<option value="">{{ _("Choose customer") }}</option>
-						{% for c in customers %}<option>{{ c }}</option>{% endfor %}
-					</select>
-				</label>
+				<div class="rs-label">{{ _("Customer") }}
+					<div class="rs-customer-pick">
+						<select name="customer" id="customer-select" required aria-label="{{ _('Customer') }}">
+							<option value="">{{ _("Choose customer") }}</option>
+							{% for c in customers %}<option>{{ c }}</option>{% endfor %}
+						</select>
+						<button type="button" class="mm-btn light" id="new-company">+ {{ _("New company") }}</button>
+					</div>
+				</div>
 				{% else %}
 				<div class="rs-customer">{{ _("Booking for") }} <b>{{ customer }}</b></div>
 				{% endif %}
@@ -95,7 +129,7 @@
 			<div class="rs-sum-total" id="sum-total"></div>
 			<div class="rs-sum-error" id="sum-error"></div>
 			<button type="submit" form="request-form" class="mm-btn rs-submit">{{ _("Send Request") }}</button>
-			<div class="mm-hint">{{ _("You can follow the status below once it is sent.") }}</div>
+			<div class="mm-hint">{{ _("The Allocation Manager will accept your request, then assign workers. Follow the status below.") }}</div>
 		</aside>
 	</div>
 
@@ -111,10 +145,16 @@
 				</div>
 				<span class="mm-badge {{ r.badge }}">{{ _(r.status) }}</span>
 			</div>
+			{% if r.status == "Pending Approval" %}
+			<div class="mm-meta ab-progress-label">⏳ {{ _("Waiting for the Allocation Manager to accept your request") }}</div>
+			{% elif r.status == "Rejected" %}
+			<div class="rs-rejected"><b>{{ _("Not accepted") }}:</b> {{ r.rejection_reason or _("No reason given") }}</div>
+			{% else %}
 			<div class="ab-progress"><div style="width: {{ r.percent }}%"></div></div>
 			<div class="mm-meta ab-progress-label">
-				{% if r.workers %}{{ _("Workers") }}: <b>{{ r.workers | join(", ") }}</b>{% else %}{{ _("Waiting for workers to be assigned") }}{% endif %}
+				{% if r.workers %}{{ _("Workers") }}: <b>{{ r.workers | join(", ") }}</b>{% else %}{{ _("Accepted. Waiting for workers to be assigned") }}{% endif %}
 			</div>
+			{% endif %}
 		</div>
 		{% else %}
 			<div class="mm-empty">{{ _("No requests yet. Your first request will show here.") }}</div>
@@ -182,6 +222,56 @@ frappe.ready(() => {
 	form.addEventListener("change", update);
 	update();
 
+	// ---- "+ New company" popup (staff only)
+	const dlg = $("company-dialog");
+	if (dlg) {
+		const err = $("co-error"), loginBox = $("co-login-fields"), saveBtn = $("co-save");
+		const fields = ["co-name", "co-mobile", "co-email", "co-password"];
+		$("new-company").addEventListener("click", () => {
+			fields.forEach((id) => ($(id).value = ""));
+			$("co-login").checked = false;
+			loginBox.hidden = true;
+			err.textContent = "";
+			dlg.showModal();
+			$("co-name").focus();
+		});
+		$("co-login").addEventListener("change", (e) => (loginBox.hidden = !e.target.checked));
+		$("co-cancel").addEventListener("click", () => dlg.close());
+		$("company-form").addEventListener("submit", (e) => e.preventDefault());
+
+		saveBtn.addEventListener("click", () => {
+			const name = $("co-name").value.trim();
+			const withLogin = $("co-login").checked;
+			const email = $("co-email").value.trim(), password = $("co-password").value;
+			if (!name) return (err.textContent = "{{ _('Please enter the company name.') }}");
+			if (withLogin && (!email || !password)) return (err.textContent = "{{ _('Enter the login email and password, or untick the login box.') }}");
+			if (withLogin && password.length < 8) return (err.textContent = "{{ _('Password must be at least 8 characters.') }}");
+			err.textContent = "";
+			saveBtn.disabled = true;
+			frappe.call({
+				method: "manpower_management.portal.am_add_customer",
+				args: { company_name: name, mobile: $("co-mobile").value.trim(), email: withLogin ? email : "", password: withLogin ? password : "" },
+				callback: (r) => {
+					saveBtn.disabled = false;
+					const c = r.message.customer;
+					const sel = $("customer-select");
+					sel.add(new Option(c, c));
+					sel.value = c; // ready to book for the new company
+					dlg.close();
+					show("{{ _('Company added:') }} " + c + (r.message.email ? " · {{ _('login') }} " + r.message.email : ""));
+				},
+				error: (r) => {
+					saveBtn.disabled = false;
+					let msg = "{{ _('Could not add the company.') }}";
+					try {
+						msg = JSON.parse(JSON.parse(r._server_messages)[0]).message.replace(/<[^>]+>/g, "");
+					} catch (e) {}
+					err.textContent = msg;
+				},
+			});
+		});
+	}
+
 	form.addEventListener("submit", (ev) => {
 		ev.preventDefault();
 		if (check()) return;
@@ -191,7 +281,7 @@ frappe.ready(() => {
 			args: data,
 			btn: document.querySelector(".rs-submit"),
 			callback: (r) => {
-				show("{{ _('Request sent:') }} " + r.message);
+				show("{{ _('Request sent:') }} " + r.message + " · {{ _('waiting for approval') }}");
 				setTimeout(() => window.location.reload(), 1300);
 			},
 			error: () => show("{{ _('Could not send the request. Please check the details.') }}", false),

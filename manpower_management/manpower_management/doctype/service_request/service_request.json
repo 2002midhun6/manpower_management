@@ -10,6 +10,7 @@
   "no_of_workers",
   "column_break_main",
   "status",
+  "rejection_reason",
   "schedule_section",
   "schedule_type",
   "start_date",
@@ -54,13 +55,20 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Open",
+   "default": "Pending Approval",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Open\nPartially Assigned\nAssigned\nCompleted\nCancelled",
+   "options": "Pending Approval\nOpen\nPartially Assigned\nAssigned\nCompleted\nCancelled\nRejected",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Rejected'",
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
    "read_only": 1
   },
   {
@@ -128,7 +136,7 @@
    "link_fieldname": "service_request"
   }
  ],
- "modified": "2026-12-13 20:00:00.000000",
+ "modified": "2026-12-14 20:41:24.230623",
  "modified_by": "Administrator",
  "module": "Manpower Management",
  "name": "Service Request",

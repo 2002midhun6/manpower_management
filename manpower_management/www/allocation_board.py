@@ -1,7 +1,12 @@
 import frappe
 from frappe.utils import add_days, date_diff, format_date, getdate, today
 
-from manpower_management.allocation import get_assigned_count_per_date, get_available_workers, get_request_dates
+from manpower_management.allocation import (
+	get_assigned_count_per_date,
+	get_available_workers,
+	get_busy_reason,
+	get_request_dates,
+)
 from manpower_management.leave import get_replacement_options
 from manpower_management.portal import DESIGNATIONS, STAFF, badge, date_range, setup_page, time_range
 
@@ -38,6 +43,29 @@ def get_context(context):
 	now = getdate(today())
 	context.today_label = format_date(now, "EEEE, dd MMM yyyy")
 	context.designations = DESIGNATIONS
+
+	# ---------------------------------------------------------------- 0. new requests to accept / reject
+	context.new_requests = frappe.get_all(
+		"Service Request",
+		filters={"status": "Pending Approval"},
+		fields=[
+			"name", "customer", "designation", "no_of_workers", "schedule_type",
+			"start_date", "end_date", "from_time", "to_time", "remarks", "creation",
+		],
+		order_by="start_date asc",
+	)
+	for r in context.new_requests:
+		r.when = date_range(r.start_date, r.end_date)
+		r.hours = time_range(r.from_time, r.to_time)
+		r.urgency, r.urgency_class = urgency(r.start_date, r.end_date, now)
+		# helps the decision: how many workers of this type are free on every day of it
+		dates = get_request_dates(r)
+		team = frappe.get_all("Employee", filters={"status": "Active", "designation": r.designation}, pluck="name")
+		r.team = len(team)
+		r.free_all_days = sum(
+			1 for e in team if not any(get_busy_reason(e, d, r.from_time, r.to_time) for d in dates)
+		)
+		r.enough = r.free_all_days >= r.no_of_workers
 
 	# ---------------------------------------------------------------- 1. leaves needing a replacement
 	context.leaves = []
@@ -147,6 +175,7 @@ def get_context(context):
 		context.roster.append(e)
 
 	context.stats = {
+		"review": len(context.new_requests),
 		"leaves": len(context.leaves),
 		"open": len(context.open_requests),
 		"working": working_today,
