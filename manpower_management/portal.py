@@ -1,12 +1,4 @@
-"""
-Milestone 5 - helpers and actions for the HTML pages in www/.
 
-Pages:
-  /request-service   Customer (or staff on behalf of a customer)
-  /allocation-board  Allocation Manager
-  /hr-leaves         HR
-  /my-schedule       Employee
-"""
 
 import frappe
 from frappe import _
@@ -351,7 +343,7 @@ def get_home_page_for_user(user):
 	"""hooks.py -> get_website_user_home_page: where each user lands after login."""
 	roles = set(frappe.get_roles(user))
 	if "System Manager" in roles or user == "Administrator":
-		return None  # admins go to /desk as usual
+		return None 
 	for role, page in HOME_BY_ROLE:
 		if role in roles:
 			return page

@@ -1,9 +1,3 @@
-"""
-Milestone 1 - Basic setup (masters + sample data).
-
-Run once (safe to run again, it skips anything that already exists):
-    bench --site manpower.localhost execute manpower_management.setup.setup_masters
-"""
 
 import frappe
 
@@ -46,7 +40,7 @@ def setup_masters():
 		create_customer(c)
 
 	frappe.db.commit()
-	print("Milestone 1 setup done.")
+	
 
 
 # ---------------------------------------------------------------- helpers

@@ -1,5 +1,7 @@
+from urllib.parse import urlencode
+
 import frappe
-from frappe.utils import add_days, date_diff, format_date, getdate, today
+from frappe.utils import add_days, cint, date_diff, format_date, getdate, today
 
 from manpower_management.allocation import (
 	get_assigned_count_per_date,
@@ -36,6 +38,99 @@ def today_state(employee, day):
 	if frappe.db.exists("Work Assignment", {"employee": employee, "date": day, "status": "Assigned"}):
 		return "work"
 	return "free"
+
+
+HISTORY_PAGE_SIZE = 10
+HISTORY_STATUSES = ("Assigned", "Completed", "Replaced", "Cancelled")
+
+
+def page_numbers(page, pages):
+	"""Page numbers to show, with None for a gap: 1 … 4 5 6 … 12."""
+	wanted = {1, pages, page - 1, page, page + 1}
+	out = []
+	for n in range(1, pages + 1):
+		if n in wanted:
+			if out and out[-1] is not None and n - out[-1] > 1:
+				out.append(None)
+			out.append(n)
+	return out
+
+
+def get_history(now, workers):
+	"""Work Assignments (newest first) with the worker on each, for the table at the bottom."""
+	args = frappe.form_dict
+
+	def as_date(value, default):
+		try:
+			return getdate(value) if value else default
+		except Exception:
+			return default
+
+	from_date = as_date(args.get("h_from"), add_days(now, -30))
+	to_date = as_date(args.get("h_to"), None)
+	employee = args.get("h_emp") or ""
+	status = args.get("h_status") if args.get("h_status") in HISTORY_STATUSES else ""
+
+	filters = {"date": [">=", from_date]}
+	if to_date:
+		filters["date"] = ["between", [from_date, to_date]]
+	if employee:
+		filters["employee"] = employee
+	if status:
+		filters["status"] = status
+
+	# pagination: ?h_page=N (1-based), 10 rows a page
+	total = frappe.db.count("Work Assignment", filters)
+	pages = max(1, -(-total // HISTORY_PAGE_SIZE))  # ceil
+	page = min(max(cint(args.get("h_page")) or 1, 1), pages)
+
+	rows = frappe.get_all(
+		"Work Assignment",
+		filters=filters,
+		fields=[
+			"name", "service_request", "customer", "designation", "employee", "employee_name",
+			"date", "from_time", "to_time", "status", "replaces", "replaced_by", "leave_application",
+		],
+		order_by="date desc, from_time desc",
+		limit_start=(page - 1) * HISTORY_PAGE_SIZE,
+		limit_page_length=HISTORY_PAGE_SIZE,
+	)
+	for r in rows:
+		r.date_label = format_date(r.date, "EEE, dd MMM yyyy")
+		r.time = time_range(r.from_time, r.to_time)
+		r.badge = badge(r.status)
+		r.is_future = getdate(r.date) >= now
+
+	# workers for the filter: the roster ones (active) + the chosen one if no longer active
+	options = [(w.name, f"{w.employee_name} · {w.designation}") for w in workers]
+	if employee and employee not in {w.name for w in workers}:
+		options.append((employee, frappe.db.get_value("Employee", employee, "employee_name") or employee))
+
+	# page links keep every filter (and the roster week); only h_page changes
+	keep = {k: args.get(k) for k in ("start", "h_emp", "h_status", "h_from", "h_to") if args.get(k)}
+
+	def page_url(n):
+		return "/allocation-board?" + urlencode({**keep, "h_page": n}) + "#history"
+
+	return frappe._dict(
+		rows=rows,
+		total=total,
+		page=page,
+		pages=pages,
+		first_row=(page - 1) * HISTORY_PAGE_SIZE + 1 if total else 0,
+		last_row=(page - 1) * HISTORY_PAGE_SIZE + len(rows),
+		prev_url=page_url(page - 1) if page > 1 else None,
+		next_url=page_url(page + 1) if page < pages else None,
+		page_links=[(n, page_url(n)) for n in page_numbers(page, pages)],
+		employee=employee,
+		status=status,
+		statuses=HISTORY_STATUSES,
+		from_date=str(from_date),
+		to_date=str(to_date) if to_date else "",
+		workers=options,
+		start=args.get("start") or "",  # keep the roster week when filtering
+		filtered=bool(employee or status or args.get("h_from") or args.get("h_to")),
+	)
 
 
 def get_context(context):
@@ -173,6 +268,10 @@ def get_context(context):
 			free_today += 1
 		e.cells = cells
 		context.roster.append(e)
+
+	# ---------------------------------------------------------------- 4. allocation history
+	# every assigned job and who does it; ?h_emp= &h_status= &h_from= &h_to= narrow it down
+	context.history = get_history(now, context.roster)
 
 	context.stats = {
 		"review": len(context.new_requests),

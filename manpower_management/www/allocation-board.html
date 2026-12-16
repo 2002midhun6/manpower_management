@@ -205,6 +205,79 @@
 			<span><i class="work"></i>{{ _("Working") }}</span><span><i class="leave"></i>{{ _("On leave") }}</span><span><i class="free"></i>{{ _("Free") }}</span>
 		</div>
 	</section>
+
+	<!-- 4. allocation history: every job and the worker on it -->
+	<section class="mm-section" id="history">
+		<h2>{{ _("Allocation history") }} <span class="ab-count">{{ history.total }}</span></h2>
+
+		<form class="ab-hist-filters" method="get" action="/allocation-board#history">
+			{% if history.start %}<input type="hidden" name="start" value="{{ history.start }}">{% endif %}
+			<label>{{ _("Worker") }}
+				<select name="h_emp" class="ws-select">
+					<option value="">{{ _("All workers") }}</option>
+					{% for value, label in history.workers %}<option value="{{ value }}" {{ 'selected' if value == history.employee }}>{{ label }}</option>{% endfor %}
+				</select>
+			</label>
+			<label>{{ _("Status") }}
+				<select name="h_status" class="ws-select short">
+					<option value="">{{ _("All") }}</option>
+					{% for s in history.statuses %}<option value="{{ s }}" {{ 'selected' if s == history.status }}>{{ _(s) }}</option>{% endfor %}
+				</select>
+			</label>
+			<label>{{ _("From") }} <input type="date" name="h_from" class="ws-select short" value="{{ history.from_date }}"></label>
+			<label>{{ _("To") }} <input type="date" name="h_to" class="ws-select short" value="{{ history.to_date }}"></label>
+			<button type="submit" class="mm-btn">{{ _("Show") }}</button>
+			{% if history.filtered %}<a class="ab-link" href="/allocation-board#history">{{ _("Clear") }}</a>{% endif %}
+		</form>
+
+		<div class="ab-roster-wrap">
+			<table class="mm-table ab-hist">
+				<thead>
+					<tr>
+						<th>{{ _("Date") }}</th><th>{{ _("Time") }}</th><th>{{ _("Worker") }}</th>
+						<th>{{ _("Customer") }}</th><th>{{ _("Request") }}</th><th>{{ _("Status") }}</th>
+					</tr>
+				</thead>
+				<tbody>
+				{% for h in history.rows %}
+					<tr data-designation="{{ h.designation }}" class="{{ 'ws-moved' if h.status in ('Replaced', 'Cancelled') }} {{ 'ab-hist-future' if h.is_future }}">
+						<td>{{ h.date_label }}</td>
+						<td>{{ h.time }}</td>
+						<td>
+							<a class="ws-name" href="/worker-schedule?employee={{ h.employee }}">{{ h.employee_name or h.employee }}</a>
+							<div class="mm-meta">{{ h.designation }}</div>
+						</td>
+						<td>{{ h.customer }}</td>
+						<td><a href="/desk/service-request/{{ h.service_request }}">{{ h.service_request }}</a></td>
+						<td>
+							<span class="mm-badge {{ h.badge }}">{{ _(h.status) }}</span>
+							{% if h.replaces %}<div class="mm-meta">{{ _("Covers for leave") }}{% if h.leave_application %} · {{ h.leave_application }}{% endif %}</div>{% endif %}
+							{% if h.replaced_by %}<div class="mm-meta">{{ _("Moved to another worker") }}</div>{% endif %}
+						</td>
+					</tr>
+				{% else %}
+					<tr><td colspan="6" class="mm-meta">{{ _("No allocated work for these filters.") }}</td></tr>
+				{% endfor %}
+				</tbody>
+			</table>
+		</div>
+		{% if history.total %}
+		<nav class="ab-pager" aria-label="{{ _('History pages') }}">
+			<span class="mm-meta">{{ _("Showing {0}-{1} of {2}").format(history.first_row, history.last_row, history.total) }}</span>
+			<div class="ab-pager-links">
+				{% if history.prev_url %}<a class="mm-btn light" href="{{ history.prev_url }}">‹ {{ _("Prev") }}</a>
+				{% else %}<span class="mm-btn light" aria-disabled="true">‹ {{ _("Prev") }}</span>{% endif %}
+				{% for n, url in history.page_links %}
+					{% if n is none %}<span class="ab-pager-gap">…</span>
+					{% elif n == history.page %}<span class="mm-btn" aria-current="page">{{ n }}</span>
+					{% else %}<a class="mm-btn light" href="{{ url }}">{{ n }}</a>{% endif %}
+				{% endfor %}
+				{% if history.next_url %}<a class="mm-btn light" href="{{ history.next_url }}">{{ _("Next") }} ›</a>
+				{% else %}<span class="mm-btn light" aria-disabled="true">{{ _("Next") }} ›</span>{% endif %}
+			</div>
+		</nav>
+		{% endif %}
+	</section>
 </div>
 
 <script>

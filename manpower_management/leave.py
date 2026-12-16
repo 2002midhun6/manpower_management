@@ -1,18 +1,4 @@
-"""
-Milestone 4 - Leave flow.
 
-Case A - worker has NO work on the leave dates:
-    HR approves as normal. HRMS marks attendance "On Leave" and allocation.py
-    stops offering the worker for those dates.
-
-Case B - worker HAS work on the leave dates:
-    1. Leave is saved      -> we detect the clash, replacement_status = "Pending"
-    2. HR clicks "Inform Allocation Manager"   -> "AM Informed" + notification to AMs
-    3. AM clicks "Replace Workers", picks a free worker per day (or none)
-       -> old assignment = "Replaced", new assignment created for the temp worker
-    4. When no clash is left -> "Replacement Done" + notification to HR
-    5. HR approves. Approval is BLOCKED while any clash is left.
-"""
 
 import frappe
 from frappe import _

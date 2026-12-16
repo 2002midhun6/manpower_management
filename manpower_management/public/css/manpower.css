@@ -306,3 +306,15 @@
 .ab-dialog input:not([type=checkbox]) { display: block; width: 100%; padding: 8px 10px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; }
 .ab-dialog input:not([type=checkbox]):focus { outline: 2px solid #93c5fd; border-color: #60a5fa; }
 .ab-dialog .cd-check { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 4px 0 12px; cursor: pointer; }
+
+/* allocation board: history table */
+.ab-hist-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 0 0 14px; }
+.ab-hist-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6b7280; margin: 0; }
+.ws-select.short { min-width: 0; }
+.ab-hist td { white-space: nowrap; }
+.ab-hist-future td:first-child { font-weight: 600; }
+.ab-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.ab-pager-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ab-pager-links .mm-btn { padding: 6px 12px; min-width: 36px; text-align: center; }
+.ab-pager-links [aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.ab-pager-gap { color: #9ca3af; padding: 0 2px; }

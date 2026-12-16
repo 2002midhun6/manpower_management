@@ -1,4 +1,4 @@
-// Milestone 4 - extra buttons on the HRMS Leave Application form
+
 frappe.ui.form.on("Leave Application", {
 	refresh(frm) {
 		if (frm.is_new() || frm.doc.docstatus !== 0) return;
